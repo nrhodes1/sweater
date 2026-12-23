@@ -35,7 +35,16 @@
     return f0 + (f1 - f0) * c;
   }
 
-  function run(fig, geo, O, prog) {
+  // the distance field depends only on the figure and the height range, so neighbouring drapes share it
+  let FC = null; const fieldFor = (V, I, y0, y1) => { y0 = Math.floor(y0 / 12) * 12; if (!FC || FC.V !== V || FC.y1 !== y1 || FC.y0 > y0) FC = { V, y0, y1, F: field(V, I, y0, y1) }; return FC.F };
+  // Position of a grid point of one part of an earlier drape. v is measured down from the part's top edge, in cm, so a longer or shorter piece keeps hanging from the same place.
+  const along = (w, u, v, out) => { const at = (v, o) => { const x = u * w.nu, y = v * w.nv, i = Math.min(w.nu - 1, x | 0), j = Math.min(w.nv - 1, y | 0), a = x - i, b = y - j, s = (j * (w.nu + 1) + i) * 3, t = s + (w.nu + 1) * 3; for (let c = 0; c < 3; c++) o[c] = (w.p[s + c] * (1 - a) + w.p[s + 3 + c] * a) * (1 - b) + (w.p[t + c] * (1 - a) + w.p[t + 3 + c] * a) * b; return o };
+    if (v >= 0) return at(v, out); const e = at(0, out), f = at(.2, [0, 0, 0]); for (let c = 0; c < 3; c++) e[c] += (f[c] - e[c]) * v / .2; return e };
+  const tall = p => !p.yoke && !p.band && !p.upper ? p.P[p.P.length - 1] : 0; // body and sleeve tubes are measured from the hem or cuff up
+  const warmFits = (geo, warm) => !!warm && geo.pat.every(p => p.collar || warm[p.id]) && Object.keys(warm).length === geo.pat.length - 1;
+
+  // A generator, so the worker can stop a drape nobody is waiting for. O.warm: parts of an earlier drape to start from; O.keep receives this one's.
+  function* steps(fig, geo, O) {
     const { pat, welds } = geo, d = { ...geo.d }, J = fig.j, S = J.upperarm, E = J.lowerarm, W = J.hand;
     // weld
     const off = []; let tot = 0; for (const p of pat) { off.push(tot); tot += (p.nu + 1) * (p.nv + 1) }
@@ -43,7 +52,7 @@
     for (const [a, b] of welds) { const x = find(off[a[0]] + a[1]), y = find(off[b[0]] + b[1]); if (x !== y) uf[Math.max(x, y)] = Math.min(x, y) }
     const id = new Int32Array(tot).fill(-1); let n = 0; for (let i = 0; i < tot; i++) { const r = find(i); if (id[r] < 0) id[r] = n++; id[i] = id[r] }
     // where the garment hangs
-    const F = field(fig.V, fig.I, Math.max(4, S[1] - d.L - 14), J.head[1] + 24), yTop = J.neck[1] - 3.2, yB = yTop - d.L; // hem in world space
+    const F = fieldFor(fig.V, fig.I, Math.max(4, S[1] - d.L - 14), J.head[1] + 24), yTop = J.neck[1] - 3.2, yB = yTop - d.L; // hem in world space
     const crossZ = y => { let a = 0, b = 0; for (let z = -24; z < 28; z += .7) { if (sample(F, 0, y, z) < 0) { if (!a) a = z; b = z } } return [a || -8, b || 10] };
     const P = new Float32Array(n * 3), cnt = new Float32Array(n), put = (i, x, y, z, w = 1) => { P[i * 3] += x * w; P[i * 3 + 1] += y * w; P[i * 3 + 2] += z * w; cnt[i] += w };
     const armDir = E.map((x, i) => x - S[i]), lU = Math.hypot(...armDir), foreDir = W.map((x, i) => x - E[i]), lF = Math.hypot(...foreDir), NK = [d.nw / 2 + 1, yTop + .5, S[2] - 1.5], shDir = S.map((x, i) => x - NK[i]), lS = Math.hypot(...shDir);
@@ -60,13 +69,15 @@
       out[0] = lerp(a * Math.sin(ph), x, Math.min(1, t * 1.6)); out[1] = wy - (back > 0 ? 0 : 0); out[2] = lerp(zc, S[2] - 1, t) + back * zd * Math.pow(Math.max(0, Math.cos(ph)), .7) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 2.6)));
     };
     const D2 = G.Draft.dims(O.M, O.O); d.sw2 = D2.sw; d.bw2 = D2.bwAt; const q = [0, 0, 0];
-    pat.forEach((p, k) => { if (p.yoke || p.collar || p.band) return; for (let j = 0; j <= p.nv; j++) for (let i = 0; i <= p.nu; i++) { const a = j * (p.nu + 1) + i; place(p, p.P[a * 2], p.P[a * 2 + 1], q); put(id[off[k] + a], ...q) } });
+    const warm = warmFits(geo, O.warm) ? O.warm : null; yield;
+    if (warm) pat.forEach((p, k) => { if (p.collar) return; for (let j = 0; j <= p.nv; j++) for (let i = 0; i <= p.nu; i++) put(id[off[k] + j * (p.nu + 1) + i], ...along(warm[p.id], i / p.nu, tall(p) ? 1 - (1 - j / p.nv) * tall(p) / warm[p.id].h : j / p.nv, q)) });
+    else pat.forEach((p, k) => { if (p.yoke || p.collar || p.band) return; for (let j = 0; j <= p.nv; j++) for (let i = 0; i <= p.nu; i++) { const a = j * (p.nu + 1) + i; place(p, p.P[a * 2], p.P[a * 2 + 1], q); put(id[off[k] + a], ...q) } });
     const mean = i => { if (cnt[i] > 0) { P[i * 3] /= cnt[i]; P[i * 3 + 1] /= cnt[i]; P[i * 3 + 2] /= cnt[i]; cnt[i] = -1 } }; for (let i = 0; i < n; i++) mean(i);
     pat.forEach((p, k) => { // yoke, then bands, start from what they are joined to
       const w = p.nu + 1;
-      if (p.yoke) for (let i = 0; i < w; i++) { const b = id[off[k] + i], u = p.P[i * 2], th = u * 2 * Math.PI, r = d.nw / 2 + .6, tx = Math.sin(th) * r, tz = Math.cos(th) * r * .92 - .6, ty = yTop + .3 - Math.max(0, Math.cos(th)) * 4.2; for (let j = 1; j <= p.nv; j++) { const f = j / p.nv, g = Math.sin(f * Math.PI) * 3.4; put(id[off[k] + j * w + i], lerp(P[b * 3], tx, f) * (1 + g * .02), lerp(P[b * 3 + 1], ty, f) + g, lerp(P[b * 3 + 2], tz, f) * (1 + g * .03)) } }
+      if (p.yoke && !warm) for (let i = 0; i < w; i++) { const b = id[off[k] + i], u = p.P[i * 2], th = u * 2 * Math.PI, r = d.nw / 2 + .6, tx = Math.sin(th) * r, tz = Math.cos(th) * r * .92 - .6, ty = yTop + .3 - Math.max(0, Math.cos(th)) * 4.2; for (let j = 1; j <= p.nv; j++) { const f = j / p.nv, g = Math.sin(f * Math.PI) * 3.4; put(id[off[k] + j * w + i], lerp(P[b * 3], tx, f) * (1 + g * .02), lerp(P[b * 3 + 1], ty, f) + g, lerp(P[b * 3 + 2], tz, f) * (1 + g * .03)) } }
     }); for (let i = 0; i < n; i++) mean(i);
-    pat.forEach((p, k) => { if (!p.band) return; const w = p.nu + 1; for (let j = 0; j <= p.nv; j++) { const r = off[k] + j * w, a = id[r], b = id[r + p.nu]; for (let i = 0; i < w; i++) { const m = id[r + i]; if (cnt[m] === -1) continue; const f = i / p.nu; if (p.s === 0) put(m, lerp(P[a * 3], P[b * 3], f), (P[a * 3 + 1] + P[b * 3 + 1]) / 2, (P[a * 3 + 2] + P[b * 3 + 2]) / 2 + .3); else { const e = p.s > 0 ? b : a; put(m, P[e * 3] - p.s * d.bd * Math.abs(i - (p.s > 0 ? p.nu : 0)) / p.nu, P[e * 3 + 1], P[e * 3 + 2] + .2) } } } }); for (let i = 0; i < n; i++) mean(i);
+    pat.forEach((p, k) => { if (!p.band || warm) return; const w = p.nu + 1; for (let j = 0; j <= p.nv; j++) { const r = off[k] + j * w, a = id[r], b = id[r + p.nu]; for (let i = 0; i < w; i++) { const m = id[r + i]; if (cnt[m] === -1) continue; const f = i / p.nu; if (p.s === 0) put(m, lerp(P[a * 3], P[b * 3], f), (P[a * 3 + 1] + P[b * 3 + 1]) / 2, (P[a * 3 + 2] + P[b * 3 + 2]) / 2 + .3); else { const e = p.s > 0 ? b : a; put(m, P[e * 3] - p.s * d.bd * Math.abs(i - (p.s > 0 ? p.nu : 0)) / p.nu, P[e * 3 + 1], P[e * 3 + 2] + .2) } } } }); for (let i = 0; i < n; i++) mean(i);
     // constraints: [i, j, rest, stiffness when stretched, stiffness when squeezed]
     const ci = [], cr = [], phase = []; const ribF = O.ribPull;
     const con = (a, b, r, s, c) => { if (a === b || r < 1e-3) return; ci.push(a, b); cr.push(r, s, c) };
@@ -90,21 +101,23 @@
     // seam neighbours give smooth bending across welds
     const cloth = .55 + O.thick * .5;
     let fold = null;
-    const loop = (steps, ci, cr, act, grav, damp) => {
-      const m = cr.length / 3, dt = 1 / 60;
+    const loop = function* (steps, ci, cr, act, grav, damp) {
+      const m = cr.length / 3, dt = 1 / 60, on = Uint8Array.from({ length: n }, (_, i) => act(i) ? 1 : 0), A = new Int32Array(m), B = new Int32Array(m), R = new Float64Array(cr), W = Uint8Array.from({ length: m }, (_, c) => on[ci[c * 2]] + on[ci[c * 2 + 1]]); for (let c = 0; c < m; c++) { A[c] = ci[c * 2] * 3; B[c] = ci[c * 2 + 1] * 3 }
       for (let s = 0; s < steps; s++) {
-        for (let i = 0; i < n; i++) if (act(i)) { const k = i * 3; vel[k + 1] -= grav * dt; for (let c = 0; c < 3; c++) { Q[k + c] = P[k + c]; P[k + c] += vel[k + c] * dt } }
+        for (let i = 0; i < n; i++) if (on[i]) { const k = i * 3; vel[k + 1] -= grav * dt; for (let c = 0; c < 3; c++) { Q[k + c] = P[k + c]; P[k + c] += vel[k + c] * dt } }
         for (let it = 0; it < 6; it++) {
-          for (let c0 = 0; c0 < m; c0++) { const c = (it + s) & 1 ? m - 1 - c0 : c0, a = ci[c * 2] * 3, b = ci[c * 2 + 1] * 3, dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, r = cr[c * 3], k = L > r ? cr[c * 3 + 1] : cr[c * 3 + 2], wa = act(ci[c * 2]) ? 1 : 0, wb = act(ci[c * 2 + 1]) ? 1 : 0, ws = wa + wb; if (!ws) continue; const f = (L - r) / L * k / ws; P[a] += dx * f * wa; P[a + 1] += dy * f * wa; P[a + 2] += dz * f * wa; P[b] -= dx * f * wb; P[b + 1] -= dy * f * wb; P[b + 2] -= dz * f * wb }
+          for (let c0 = 0; c0 < m; c0++) { const c = (it + s) & 1 ? m - 1 - c0 : c0, ws = W[c]; if (!ws) continue; const a = A[c], b = B[c], dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, r = R[c * 3], f = (L - r) / L * (L > r ? R[c * 3 + 1] : R[c * 3 + 2]) / ws; if (ws === 2 || on[a / 3]) { P[a] += dx * f; P[a + 1] += dy * f; P[a + 2] += dz * f } if (ws === 2 || on[b / 3]) { P[b] -= dx * f; P[b + 1] -= dy * f; P[b + 2] -= dz * f } }
           if (fold) fold();
-          if (it % 2 === 1) for (let i = 0; i < n; i++) if (act(i)) { const k = i * 3, e = sample(F, P[k], P[k + 1], P[k + 2], g); if (e < cloth) { const u = Math.min(1.2, cloth - e); P[k] += g[0] * u; P[k + 1] += g[1] * u; P[k + 2] += g[2] * u; const fr = .35; for (let c = 0; c < 3; c++) P[k + c] -= (P[k + c] - Q[k + c]) * fr * (e < cloth ? .5 : 0) } }
+          if (it % 2 === 1) for (let i = 0; i < n; i++) if (on[i]) { const k = i * 3, e = sample(F, P[k], P[k + 1], P[k + 2], g); if (e < cloth) { const u = Math.min(1.2, cloth - e); P[k] += g[0] * u; P[k + 1] += g[1] * u; P[k + 2] += g[2] * u; const fr = .35; for (let c = 0; c < 3; c++) P[k + c] -= (P[k + c] - Q[k + c]) * fr * (e < cloth ? .5 : 0) } }
         }
-        for (let i = 0; i < n; i++) if (act(i)) { const k = i * 3; for (let c = 0; c < 3; c++) { vel[k + c] = cl((P[k + c] - Q[k + c]) / dt, -80, 80) * damp } }
-        if (prog && s % 20 === 0) prog(s / steps);
+        for (let i = 0; i < n; i++) if (on[i]) { const k = i * 3; for (let c = 0; c < 3; c++) { vel[k + c] = cl((P[k + c] - Q[k + c]) / dt, -80, 80) * damp } }
+        if (s % 4 === 3) yield;
       }
     };
     const main = i => !collarNode[i];
-    if (O.stage0) { loop(O.stage0, ci, cr, main, 0, .5) } else { loop(50, ci, cr, main, 0, .5); loop(140, ci, cr, main, 45, .93); loop(40, ci, cr, main, 45, .8) }
+    if (warm) { const [a, b, c] = O.settle || [8, 40, 20]; yield* loop(a, ci, cr, main, 0, .5); yield* loop(b, ci, cr, main, 45, .93); yield* loop(c, ci, cr, main, 45, .8) }
+    else { yield* loop(50, ci, cr, main, 0, .5); yield* loop(140, ci, cr, main, 45, .93); yield* loop(40, ci, cr, main, 45, .8) }
+    if (O.keep) pat.forEach((p, k) => { if (p.collar) return; const m = (p.nu + 1) * (p.nv + 1), a = new Float32Array(m * 3); for (let i = 0; i < m; i++) a.set(P.subarray(id[off[k] + i] * 3, id[off[k] + i] * 3 + 3), i * 3); O.keep[p.id] = { h: tall(p), nu: p.nu, nv: p.nv, p: a } });
     // ---- collar: built on the settled neckline, then relaxed by itself
     const kc = pat.findIndex(p => p.collar), pc = pat[kc], wc = pc.nu + 1, C = O.O.collar, folded = C === 'turtle' || C === 'cowl', N = i => id[off[kc] + i];
     let mxz = 0, mzz = 0; for (let i = 0; i < wc; i++) { mxz += P[N(i) * 3]; mzz += P[N(i) * 3 + 2] } mxz /= wc; mzz /= wc; const cxz = [0, (mzz + J.neck[2]) / 2], neckR = (O.M.neck + 4) / (2 * Math.PI);
@@ -118,8 +131,8 @@
         const o = up ? 0 : .7 + O.thick * .9 + (C === 'cowl' ? 1.1 : .15) * (j - mid) / 2; const m = N(j * wc + i); P[m * 3] = cxz[0] + dx * (rad + o); P[m * 3 + 1] = P[b + 1] + ylift * (up || jj ? 1 : 1) - (up ? 0 : .1); P[m * 3 + 2] = cxz[1] + dz * (rad + o) } }
     ci.length = 0; cr.length = 0; build(true); vel.fill(0);
     if (folded) { const gap = .55 + O.thick; fold = () => { for (let j = mid + 1; j <= pc.nv; j++) for (let i = 0; i < wc; i++) { const o = N(j * wc + i) * 3, q = N(Math.max(0, Math.round(mid - (j - mid) * mid / (pc.nv - mid))) * wc + i) * 3; const dx = P[q] - cxz[0], dz = P[q + 2] - cxz[1], r = Math.hypot(dx, dz) || 1, ox = P[o] - cxz[0], oz = P[o + 2] - cxz[1], e = r + gap * Math.min(1, (j - mid) * .8) - (ox * dx + oz * dz) / r; if (e > 0) { P[o] += dx / r * e; P[o + 2] += dz / r * e } } } }
-    const colr = i => collarNode[i]; if (C !== 'roll') loop(C === 'cowl' ? 90 : 60, ci, cr, colr, C === 'cowl' ? 160 : 30, .8);
-    fold = null;
+    const colr = i => collarNode[i]; if (C !== 'roll') yield* loop(C === 'cowl' ? 90 : 60, ci, cr, colr, C === 'cowl' ? 160 : 30, .8);
+    fold = null; yield;
     return finish(P, id, off, pat, n, d, O, F, cloth);
   }
 
@@ -152,10 +165,11 @@
     const by = {}; for (const g of gr) (by[g.p.piece] = by[g.p.piece] || []).push(g);
     for (const k in by) { let nv = 0, ni = 0; for (const g of by[k]) { nv += (g.nu + 1) * (g.nv + 1); ni += g.nu * g.nv * 6 } const p = new Float32Array(nv * 3), m = new Float32Array(nv * 3), at = new Float32Array(nv * 3), ix = new Uint32Array(ni); let b = 0, q = 0;
       for (const g of by[k]) { const w = g.nu + 1, N2 = w * (g.nv + 1), f = flip(g.p); at.set(g.at, b * 3); for (let a = 0; a < N2; a++) for (let c = 0; c < 3; c++) { p[(b + a) * 3 + c] = pos[g.ids[a] * 3 + c]; m[(b + a) * 3 + c] = N[g.ids[a] * 3 + c] } for (let j = 0; j < g.nv; j++) for (let i = 0; i < g.nu; i++) { const a = b + j * w + i, A = f ? [a, a + w + 1, a + 1, a, a + w, a + w + 1] : [a, a + 1, a + w + 1, a, a + w + 1, a + w]; ix.set(A, q); q += 6 } b += N2 }
-      res[k] = { p, n: m, a: at, i: ix } }
+      let g0 = 0; res[k] = { p, n: m, a: at, i: ix, parts: by[k].map(g => { const o = { id: g.p.id, nu: g.nu, nv: g.nv, at: g0 }; g0 += (g.nu + 1) * (g.nv + 1); return o }) } }
     return res;
   }
   const edgeB = (d, x, y) => { const ax = Math.abs(x); if (y <= d.yU || d.cons === 'drop') return 99; if (d.cons === 'raglan') { const t = (y - d.yU) / (d.L - 1.2 - d.yU); return Math.max(0, lerp(d.hb - d.uf, d.ft, t) - ax) } return 99 };
   const edgeS = (d, x, y) => { const ax = Math.abs(x); if (y <= d.SL) return Math.max(0, d.sw2(y) / 2 - ax) ; if (d.cons === 'raglan') return Math.max(0, lerp(d.up / 2 - d.uf, d.T / 2, (y - d.SL) / d.capH) - ax); return 99 };
-  G.Sim = { run };
+  const run = (fig, geo, O) => { const g = steps(fig, geo, O); let r; while (!(r = g.next()).done); return r.value };
+  G.Sim = { run, steps, warmFits };
 })(typeof self !== 'undefined' ? self : globalThis);
