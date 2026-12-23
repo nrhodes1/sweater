@@ -88,7 +88,7 @@ export function knitMaterial(tile, q = {}) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aFab;varying vec3 vFab;varying vec3 vWP;uniform sampler2D t0;uniform vec4 uT;uniform float uRelief;${COMMON}`)
-      .replace('#include <begin_vertex>', `vec3 transformed=position;vFab=aFab;{vec2 st=stitchAt(aFab);if(!outside(st,aFab)||true){vec4 g=textureLod(t0,st/uT.xy,max(0.,log2(uT.w)+.3));float z=g.a>.05?g.z/g.a*3.-1.:0.;transformed+=normalize(normal)*z*uRelief/uGauge.x*.6;}}`)
+      .replace('#include <begin_vertex>', `vec3 transformed=position;vFab=aFab;{vec2 st=stitchAt(aFab);if(!outside(st,aFab)||true){vec4 g=textureLod(t0,st/uT.xy,max(0.,log2(uT.w)+.3));float z=g.a>.05?g.z/g.a*3.-1.:0.;float jn=smoothstep(.3,2.5,min(min(abs(st.y-uReg.x),abs(st.y-uReg.y)),min(abs(st.x-uReg.z),abs(st.x-uReg.w))));if(uEdge.x>-1e4||uEdge.y<1e4){float e=aFab.z*abs(uGauge.x);jn*=smoothstep(.2,1.6,min(abs(e-uEdge.x),abs(e-uEdge.y)));}transformed+=normalize(normal)*z*jn*uRelief/abs(uGauge.x)*.6;}}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\nvWP=-mvPosition.xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFab;varying vec3 vWP;uniform sampler2D t0,t1,t2;uniform vec4 uT;uniform float uSteps,uHole,uBack;${NOISE}${COMMON}${TINT}\nvec3 kN;float kAO,kFar;`)
       .replace('#include <map_fragment>', `
@@ -103,7 +103,7 @@ export function knitMaterial(tile, q = {}) {
         float lo=z,hi=pz;for(int i=0;i<5;i++){float md=.5*(lo+hi);vec4 g=textureLod(t0,(st+par*md)/uT.xy,0.);float q=g.a>.5?g.z*3.-1.:-1.;if(q>=md)lo=md;else hi=md;}z=lo;wall=smoothstep(.12,.4,textureLod(t0,(st+par*z)/uT.xy,0.).z*3.-1.-z)*smoothstep(14.,24.,ppx);st2=mix(st,st+par*z,smoothstep(14.,24.,ppx));uv=st2/uT.xy;}
       vec4 g0=textureGrad(t0,uv,gx,gy),g1=textureGrad(t1,uv,gx,gy);bool gap=g0.a<.42;if(gap){if(uHole>.5||ppx>uT.w*.0+1e5)discard;g0=vec4(.5,.5,.2,1.);g1=vec4(0.,0.,.25,1.);}
       vec4 g2=textureLod(t2,uv,0.);vec2 n2=g0.xy/g0.a*2.-1.;vec3 nt=vec3(n2,sqrt(max(.04,1.-dot(n2,n2))));kN=normalize(T*nt.x+B*nt.y+gN*nt.z);
-      vec2 cell=floor(st2)+(ppx>7.?floor(g2.xy*16.-8.+.5):vec2(0.));vec2 sk=g1.xy/g1.a;
+      vec2 cell=floor(st2)+(ppx>7.&&g2.a>.5?floor(g2.xy*16.-8.+.5):vec2(0.));vec2 sk=g1.xy/g1.a;
       vec4 gm=textureLod(t0,uv,max(0.,log2(uT.w)-.6));float hh=g0.z/g0.a,hm=gm.z/max(gm.a,.1);kAO=clamp(.72+(hh-hm)*4.2,.18,1.12)*mix(1.,g1.z/g1.a,.95);kAO*=mix(1.,smoothstep(.3,1.,g0.a),kFar*.5);if(gap)kAO=.3;kAO*=1.-.65*wall;
       vec3 yc=yarnColor(cell,g2.z,sk,kFar);diffuseColor.rgb=yc*mix(kAO,1.,.12);if(!gl_FrontFacing)diffuseColor.rgb*=uBack;`)
       .replace('#include <normal_fragment_maps>', `normal=kN;`)

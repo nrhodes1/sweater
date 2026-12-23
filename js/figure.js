@@ -111,6 +111,8 @@
     const near = on.map(v => { const [x, y, z] = cell(v), id = [], g = []; let s = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const q of bin.get(key(x + i, y + j, z + k)) || []) { const d = (O[v * 3] - O[q * 3]) ** 2 + (O[v * 3 + 1] - O[q * 3 + 1]) ** 2 + (O[v * 3 + 2] - O[q * 3 + 2]) ** 2; if (d < R * R) { const m = A[q] * Math.exp(-d / (2 * S * S)); id.push(q); g.push(m); s += m } } return [id, g.map(m => m / s)] });
     const blur = P => { const Q = P.slice(); on.forEach((v, m) => { const [id, g] = near[m]; let x = 0, y = 0, z = 0; for (let k = 0; k < id.length; k++) { x += P[id[k] * 3] * g[k]; y += P[id[k] * 3 + 1] * g[k]; z += P[id[k] * 3 + 2] * g[k] } Q[v * 3] = x; Q[v * 3 + 1] = y; Q[v * 3 + 2] = z }); return Q };
     const P0 = O.slice(), B1 = blur(P0), C1 = blur(B1); for (const v of on) for (let c = 0; c < 3; c++) { const i = v * 3 + c; O[i] = P0[i] + (2 * B1[i] - C1[i] - P0[i]) * w[v] }
+    // a plain fitted top spans the bust softly
+    for (let pass = 0; pass < 3; pass++) { const B2 = blur(O); for (const sd of [1, -1]) { let at = -1, z = -1e9; for (const v of on) { const y = O[v * 3 + 1]; if (O[v * 3] * sd > 3 && y > yN - 36 && y < yN - 14 && w[v] > .8 && O[v * 3 + 2] > z) { z = O[v * 3 + 2]; at = v } } if (at < 0) continue; const c = [0, 1, 2].map(k => O[at * 3 + k]); for (const v of on) { const d2 = (O[v * 3] - c[0]) ** 2 + (O[v * 3 + 1] - c[1]) ** 2 + (O[v * 3 + 2] - c[2]) ** 2, g = Math.exp(-d2 / 20); if (g > .01) for (let k = 0; k < 3; k++) O[v * 3 + k] += (B2[v * 3 + k] - O[v * 3 + k]) * g } } }
   }
   G.Figure = { load, shape, get data() { return D } };
 })(typeof self !== 'undefined' ? self : globalThis);
