@@ -93,9 +93,32 @@
     };
     B.forEach((_, i) => solve(i)); const O = new Float32Array(V.length);
     for (let v = 0; v < D.n; v++) { const p = [V[v * 3], V[v * 3 + 1], V[v * 3 + 2]]; let W = 0; for (let k = 0; k < 4; k++) { const w = D.sw[v * 4 + k]; if (!w) continue; W += w; const x = X[D.si[v * 4 + k]], q = mv(x.R, p); for (let c = 0; c < 3; c++) O[v * 3 + c] += w * (q[c] + x.t[c]) } for (let c = 0; c < 3; c++) O[v * 3 + c] /= W }
-    under(O, X[b.neck_01].head[1], X[b.calf_l].head[1], D.armW);
+    const full = under(O, X[b.neck_01].head[1], X[b.calf_l].head[1], D.armW);
     const j = {}; for (const k of ['upperarm', 'lowerarm', 'hand', 'thigh', 'calf']) j[k] = X[b[k + '_l']].head; j.neck = X[b.neck_01].head; j.head = X[b.head].head;
-    return { V: O, m, j, cover: cover.slice() };
+    return { V: O, m, j, cover: cover.slice(), lines: lines(O, m, j, full) };
+  }
+  // ---- where each measurement is taken, as smooth paths lying just off the surface of the posed figure
+  function ring(V, o, d, keep, n = 64) {
+    d = unit(d); const u = unit([d[1], -d[0], 0]), w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]], S = v => (V[v * 3] - o[0]) * d[0] + (V[v * 3 + 1] - o[1]) * d[1] + (V[v * 3 + 2] - o[2]) * d[2], p = [], I = D.index;
+    for (let t = 0; t < I.length; t += 3) { const q = [I[t], I[t + 1], I[t + 2]], s = q.map(S); if ((s[0] > 0) === (s[1] > 0) && (s[1] > 0) === (s[2] > 0) || !q.every(keep)) continue;
+      for (let e = 0; e < 3; e++) { const f = (e + 1) % 3; if ((s[e] > 0) === (s[f] > 0)) continue; const k = s[e] / (s[e] - s[f]), x = [0, 1, 2].map(m => V[q[e] * 3 + m] + (V[q[f] * 3 + m] - V[q[e] * 3 + m]) * k - o[m]); p.push([x[0] * u[0] + x[1] * u[1] + x[2] * u[2], x[0] * w[0] + x[1] * w[1] + x[2] * w[2]]) } }
+    if (p.length < 3) return null; const c = [0, 1].map(k => (Math.min(...p.map(q => q[k])) + Math.max(...p.map(q => q[k]))) / 2);
+    // a tape measure bridges hollows: at each angle, the edge of the convex outline
+    p.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const half = a => { const h = []; for (const q of a) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (q[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (q[0] - h[h.length - 2][0]) <= 0) h.pop(); h.push(q) } h.pop(); return h }, H = half(p).concat(half(p.slice().reverse())), out = [];
+    for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI, x = Math.cos(a), y = Math.sin(a); let r = 0; for (let k = 0; k < H.length; k++) { const A = H[k], B = H[(k + 1) % H.length], ex = B[0] - A[0], ey = B[1] - A[1], den = x * ey - y * ex; if (Math.abs(den) < 1e-9) continue; const ax = A[0] - c[0], ay = A[1] - c[1], t = (ax * ey - ay * ex) / den, s = (ax * y - ay * x) / den; if (t > 0 && s >= -1e-6 && s <= 1 + 1e-6) r = Math.max(r, t) } r += .35; out.push([0, 1, 2].map(m => o[m] + u[m] * (c[0] + x * r) + w[m] * (c[1] + y * r))) } return out;
+  }
+  // the back of the figure at (x, y)
+  function behind(V, x, y) { let z = 1e9; const I = D.index; for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, d = (V[b + 1] - V[c + 1]) * (V[a] - V[c]) + (V[c] - V[b]) * (V[a + 1] - V[c + 1]); if (Math.abs(d) < 1e-9) continue; const u = ((V[b + 1] - V[c + 1]) * (x - V[c]) + (V[c] - V[b]) * (y - V[c + 1])) / d, v = ((V[c + 1] - V[a + 1]) * (x - V[c]) + (V[a] - V[c]) * (y - V[c + 1])) / d; if (u < 0 || v < 0 || u + v > 1) continue; z = Math.min(z, u * V[a + 2] + v * V[b + 2] + (1 - u - v) * V[c + 2]) } return z < 1e8 ? [x, y, z - .4] : null }
+  function lines(V, m, j, full) {
+    const at = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), S = j.upperarm, E = j.lowerarm, W = j.hand, arm = v => D.armW[v] > .6 && V[v * 3] > 5, L = {}, flat = y => ring(V, [0, y + .013, 0], [0, 1, 0], trunk);
+    L.bust = flat(full || m.yb); L.waist = flat(m.yw); L.hip = flat(m.yh); L.upperArm = ring(V, at(S, E, .42), sub(E, S).map(x => -x), arm);
+    L.wrist = ring(V, W, sub(E, W), v => arm(v) && Math.hypot(V[v * 3] - W[0], V[v * 3 + 1] - W[1], V[v * 3 + 2] - W[2]) < 7);
+    L.neck = ring(V, [0, j.neck[1] + 1, j.neck[2]], [0, .93, .37], v => Math.abs(V[v * 3]) < 9 && V[v * 3 + 1] > j.neck[1] - 9);
+    const side = [.8, 0, .6], reach = pts => { if (!pts) return null; const c = [0, 1, 2].map(k => pts.reduce((s, p) => s + p[k], 0) / pts.length), f = p => ((p[0] - c[0]) * side[0] + (p[2] - c[2]) * side[2]) / Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]); return pts.reduce((a, b) => f(b) > f(a) ? b : a) }, N = 24, len1 = len(sub(E, S)), len2 = len(sub(W, E)), path = [];
+    for (let i = 0; i <= N; i++) { const s = i / N * (len1 + len2), up = s < len1, o = up ? at(S, E, s / len1) : at(E, W, (s - len1) / len2), q = reach(ring(V, o, up ? sub(S, E) : sub(E, W), v => D.armW[v] > .25 && V[v * 3] > 5 && Math.hypot(V[v * 3] - o[0], V[v * 3 + 1] - o[1], V[v * 3 + 2] - o[2]) < 11)); if (q) path.push(q) }
+    for (let n = 0; n < 6; n++) { const q = path.map(p => p.slice()); for (let i = 1; i < q.length - 1; i++) for (let c = 0; c < 3; c++) path[i][c] = (q[i - 1][c] + 2 * q[i][c] + q[i + 1][c]) / 4 } L.armLen = path.map(p => [p[0] + side[0] * .25, p[1], p[2] + side[2] * .25]); const X = m.shoulderW / 2, nb = L.neck ? L.neck.reduce((a, b) => b[2] < a[2] ? b : a) : [0, j.neck[1] + 3, 0];
+    L.shoulderW = Array.from({ length: 33 }, (_, i) => behind(V, -X + 2 * X * i / 32, S[1])).filter(Boolean); L.backLen = Array.from({ length: 33 }, (_, i) => behind(V, 0, nb[1] + (m.yw - nb[1]) * i / 32)).filter(Boolean);
+    const [y0, y1] = height(V); let x = 0; for (let i = 0; i < V.length; i += 3) x = Math.max(x, V[i]); L.height = [[-x - 7, y0, 0], [-x - 7, y1, 0]]; return L;
   }
   // The base layer: a plain fitted top and leggings, made by smoothing the trunk and legs and lifting them slightly.
   let cover = null;
@@ -111,8 +134,11 @@
     const near = on.map(v => { const [x, y, z] = cell(v), id = [], g = []; let s = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const q of bin.get(key(x + i, y + j, z + k)) || []) { const d = (O[v * 3] - O[q * 3]) ** 2 + (O[v * 3 + 1] - O[q * 3 + 1]) ** 2 + (O[v * 3 + 2] - O[q * 3 + 2]) ** 2; if (d < R * R) { const m = A[q] * Math.exp(-d / (2 * S * S)); id.push(q); g.push(m); s += m } } return [id, g.map(m => m / s)] });
     const blur = P => { const Q = P.slice(); on.forEach((v, m) => { const [id, g] = near[m]; let x = 0, y = 0, z = 0; for (let k = 0; k < id.length; k++) { x += P[id[k] * 3] * g[k]; y += P[id[k] * 3 + 1] * g[k]; z += P[id[k] * 3 + 2] * g[k] } Q[v * 3] = x; Q[v * 3 + 1] = y; Q[v * 3 + 2] = z }); return Q };
     const P0 = O.slice(), B1 = blur(P0), C1 = blur(B1); for (const v of on) for (let c = 0; c < 3; c++) { const i = v * 3 + c; O[i] = P0[i] + (2 * B1[i] - C1[i] - P0[i]) * w[v] }
-    // a plain fitted top spans the bust softly
-    for (let pass = 0; pass < 3; pass++) { const B2 = blur(O); for (const sd of [1, -1]) { let at = -1, z = -1e9; for (const v of on) { const y = O[v * 3 + 1]; if (O[v * 3] * sd > 3 && y > yN - 36 && y < yN - 14 && w[v] > .8 && O[v * 3 + 2] > z) { z = O[v * 3 + 2]; at = v } } if (at < 0) continue; const c = [0, 1, 2].map(k => O[at * 3 + k]); for (const v of on) { const d2 = (O[v * 3] - c[0]) ** 2 + (O[v * 3 + 1] - c[1]) ** 2 + (O[v * 3 + 2] - c[2]) ** 2, g = Math.exp(-d2 / 20); if (g > .01) for (let k = 0; k < 3; k++) O[v * 3 + k] += (B2[v * 3 + k] - O[v * 3 + k]) * g } } }
+    // a plain fitted top and leggings span the body softly
+    const at = [1, -1].map(sd => { let k = -1, z = -1; for (const v of on) { const y = O[v * 3 + 1], e = P0[v * 3 + 2] - B1[v * 3 + 2]; if (P0[v * 3] * sd > 3 && P0[v * 3] * sd < 15 && y > yN - 38 && y < yN - 14 && w[v] > .8 && P0[v * 3 + 2] > 2 && e > z) { z = e; k = v } } return k }).filter(v => v >= 0);
+    let low = 1e9; for (const v of on) if (Math.abs(P0[v * 3]) < 1 && P0[v * 3 + 1] > yK + 8) low = Math.min(low, P0[v * 3 + 1]); let mid = -1, mz = -1e9; for (const v of on) if (Math.abs(P0[v * 3]) < 1.5 && Math.abs(P0[v * 3 + 1] - low - 5) < 2 && P0[v * 3 + 2] > mz) { mz = P0[v * 3 + 2]; mid = v }
+    for (let pass = 0; pass < 4; pass++) { const B2 = blur(O); for (const [q, r] of [...at.map(v => [v, 26]), ...(mid < 0 ? [] : [[mid, 40]])]) { const c = [0, 1, 2].map(k => O[q * 3 + k]); for (const v of on) { const d2 = (O[v * 3] - c[0]) ** 2 + (O[v * 3 + 1] - c[1]) ** 2 + (O[v * 3 + 2] - c[2]) ** 2, g = Math.exp(-d2 / r); if (g > .01) for (let k = 0; k < 3; k++) O[v * 3 + k] += (B2[v * 3 + k] - O[v * 3 + k]) * g } } }
+    return at.length ? at.reduce((s, v) => s + O[v * 3 + 1], 0) / at.length : 0; // height of the fullest part
   }
   G.Figure = { load, shape, get data() { return D } };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -13,10 +13,11 @@ const fail = (m, err) => postMessage({ id: m.id, error: String(err && err.stack 
 async function drive(g, id) { for (let t = performance.now(); ;) { const r = g.next(); if (r.done) return r.value; if (performance.now() - t > 24) { await breathe(); if (id !== latest) return null; t = performance.now() } } }
 async function knit(m) {
   const r = Figure.shape(m.sex, m.M), geo = Draft.geometry(m.M, m.O), I = Figure.data.index, base = kept.get(m.from), from = base && base.sex === m.sex && Sim.warmFits(geo, base.parts) ? base.parts : null;
+  const look = { body: JSON.stringify([m.sex, m.M]), meas: r.m, lines: r.lines, cover: r.cover }; postMessage({ id: m.id, bodyOnly: 1, figure: Float32Array.from(r.V), index: I.slice(), ...look }); await breathe(); if (m.id !== latest) return;
   const run = async (warm, fine) => {
     const parts = {}, out = await drive(Sim.steps({ V: r.V, I, j: r.j }, geo, { M: m.M, O: m.O, ribPull: m.rib, thick: m.thick, body3d: 1, levels: m.levels || 2, warm, keep: parts, settle: [6, 34, 16] }), m.id); if (!out) return false;
     kept.delete(m.key); kept.set(m.key, { sex: m.sex, parts }); if (kept.size > 12) kept.delete(kept.keys().next().value);
-    postMessage({ id: m.id, key: m.key, mesh: out, fine, body: JSON.stringify([m.sex, m.M]), d: geo.d, figure: Float32Array.from(r.V), meas: r.m, index: I.slice(), cover: r.cover }, Object.values(out).flatMap(o => [o.p.buffer, o.n.buffer, o.a.buffer, o.i.buffer])); return true };
+    postMessage({ id: m.id, key: m.key, mesh: out, fine, d: geo.d, figure: Float32Array.from(r.V), index: I.slice(), ...look }, Object.values(out).flatMap(o => [o.p.buffer, o.n.buffer, o.a.buffer, o.i.buffer])); return true };
   if (from && !m.quiet) { if (!await run(from, false)) return; await breathe(); if (m.id !== latest) return }
   await run(null, true);
 }
