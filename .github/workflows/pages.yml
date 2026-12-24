@@ -7,6 +7,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -25,5 +26,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # GitHub can take a while to list a new upload, and deploying before then fails
+      - name: Wait for the upload to be listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 36); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" -q .total_count || echo 0)
+            [ "$n" -ge 1 ] && sleep 5 && exit 0
+            sleep 5
+          done
+          echo "The upload was never listed" && exit 1
       - id: deployment
         uses: actions/deploy-pages@v4
