@@ -27,7 +27,8 @@ const bakeMat = new THREE.ShaderMaterial({
 const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), bakeScene = new THREE.Scene(), bakeMesh = new THREE.Mesh(new THREE.BufferGeometry(), bakeMat); bakeMesh.frustumCulled = false; bakeScene.add(bakeMesh);
 
 function tubes(pat, A) {
-  const { lines, per } = Stitches.loops(pat, { aspect: A }), SD = 9, C = [], N = [], B = [], O = [], I = []; let base = 0; const v = [], w = pat.w;
+  const { lines, per } = Stitches.loops(pat, { aspect: A }); if (pat.down) for (const L of lines) for (let i = 0; i < L.length; i += 6) { L[i] = pat.w - L[i]; L[i + 1] = pat.h - L[i + 1]; L[i + 3] = pat.w - 1 - L[i + 3]; L[i + 4] = pat.h - 1 - L[i + 4] } // worked from the shoulder down: the same fabric turned around
+  const SD = 9, C = [], N = [], B = [], O = [], I = []; let base = 0; const v = [], w = pat.w;
   for (const L of lines) { const n = L.length / 6;
     let rings = 0, prevT = -1; const links = [];
     const ring = (k, t, src) => { const g = (q, c) => L[Math.max(0, Math.min(n - 1, q)) * 6 + c], tx = g(k + 1, 0) - g(k - 1, 0), ty = (g(k + 1, 1) - g(k - 1, 1)) * A, tz = g(k + 1, 2) - g(k - 1, 2), l = Math.hypot(tx, ty, tz) || 1, q = [tx / l, ty / l, tz / l]; let nx = -q[0] * q[2], ny = -q[1] * q[2], nz = 1 - q[2] * q[2]; const m = Math.hypot(nx, ny, nz) || 1; nx /= m; ny /= m; nz /= m; const b = [q[1] * nz - q[2] * ny, q[2] * nx - q[0] * nz, q[0] * ny - q[1] * nx];
