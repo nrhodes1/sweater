@@ -18,7 +18,7 @@ const full = () => ({ ...st.O, sex: st.sex, yokeDesign: st.O.construction === 'y
 const GEOK = ['construction', 'body', 'open', 'ease', 'shape', 'length', 'armDepth', 'neck', 'neckW', 'neckD', 'collar', 'collarH', 'sleeve', 'sleeveShape', 'armEase', 'cuffDepth', 'hemDepth', 'bandW', 'hem', 'cuff'];
 function refresh(quick) {
   U.metric = st.metric; const O = clone(full()); worn = O; try { geo = Draft.geometry(st.M, O); plan = Plan.make(st.M, O, geo) } catch (e) { console.error(e); toast('That combination cannot be knitted. Undo to go back.'); return }
-  if (stage && fig && !busy) stage.face(st.sex === 'female' && st.face !== 'plain');
+  if (stage && fig && !busy) stage.face(st.face === 'plain' ? null : st.sex);
   const pull = p => p === 'roll' ? 1 : SP[p].cat === 'Rib' ? .88 : p === 'garter' ? .97 : .95, thick = Math.round(Math.min(.75, 4 / plan.g.sts) * 50) / 50;
   const shape = JSON.stringify([st.sex, st.M, GEOK.map(k => O[k]), pull(O.hem), pull(O.cuff)]), key = shape + thick; $('#sum').textContent = `${U.len(plan.d.B)} chest · ${plan.g.sts} sts and ${plan.g.rows} rows to ${span()} · ${plan.stitches.toLocaleString()} stitches`;
   // same shape: new yarn, color or stitches go on at once, and a thicker or thinner fabric settles quietly afterwards
@@ -36,17 +36,17 @@ function drape(key, shape, O, thick, pull) {
 }
 let tapeOf = null, spot = null;
 function wear(m, ms) {
-  fig = m; stage.face(st.sex === 'female' && st.face !== 'plain'); const body = stage.figure(m.body, m.figure, m.index, m.cover, m.meas.yw - 1, TONE), settled = want.shape === shown.shape; shown = want; if (m.body !== tapeOf) { tapeOf = m.body; stage.lines(m.lines, body) }
+  fig = m; stage.face(st.face === 'plain' ? null : st.sex); const body = stage.figure(m.body, m.figure, m.index, m.cover, m.meas.yw - 1, TONE), settled = want.shape === shown.shape; shown = want; if (m.body !== tapeOf) { tapeOf = m.body; stage.lines(m.lines, body) }
   if (!stage.mesh(m.mesh, m.d, ms, body) || !settled) stage.dress(plan, worn); if (!settled && !firstMesh && view && !/three/.test(view)) stage.go(view, ms); // keep a close-up on its part as it moves
  
 }
 const TONE = '#e4e2de';
 function onWorker(e) { const m = e.data; if (m.ready) { $('#wait').textContent = 'Knitting the sweater…'; refresh(); return } if (m.error) { if (m.id && m.id !== id) return; meshKey = ''; label(false); busy = false; $('#busy').hidden = true; console.error(m.error); if (firstMesh) $('#wait').textContent = 'The figure could not be loaded. Reload the page to try again.'; return }
   if (m.id === id && m.bodyOnly && tab === 'fit' && !firstMesh) { // the figure alone is ready long before the sweater
-    stage.face(st.sex === 'female' && st.face !== 'plain'); const go = stage.figure(m.body, m.figure, m.index, m.cover, m.meas.yw - 1, TONE); tapeOf = m.body; stage.lines(m.lines, go); stage.glide(650, go); label(false); return }
+    stage.face(st.face === 'plain' ? null : st.sex); const go = stage.figure(m.body, m.figure, m.index, m.cover, m.meas.yw - 1, TONE); tapeOf = m.body; stage.lines(m.lines, go); stage.glide(650, go); label(false); return }
   if (!m.mesh || m.id !== id) return; if (m.fine) { done.set(m.key, m); if (done.size > KEEP) done.delete(done.keys().next().value) }
   const first = firstMesh, waited = busy; busy = false; wear(m, first ? 0 : waited ? 650 : 500); if (waited) label(false); if (first) { $('#wait').remove(); stage.go(tab === 'fit' ? aim() : view || 'three', 0); firstMesh = false } if (waited && tab === 'pattern') doc(); window.__ready = (window.__ready || 0) + 1; if (waited && sec === 'stitch' && tab === 'design') swatch() }
-let hasFace = false;
+let hasFace = {};
 const change = (f, o = {}) => { hist.push(JSON.stringify(st)); if (hist.length > 60) hist.shift(); $('#undo').disabled = false; f(); if (!o.keep) panel(); refresh() };
 let lastSlide = 0; const slide = f => { if (Date.now() - lastSlide > 900) { hist.push(JSON.stringify(st)); $('#undo').disabled = false } lastSlide = Date.now(); f(); clearTimeout(slide.t); slide.t = setTimeout(refresh, 130) };
 // ---- controls
@@ -107,7 +107,7 @@ function fitPanel() {
   $('#opts').replaceChildren(...[
     field('Profile', profiles.length ? el('div', { className: 'chips', style: 'margin-bottom:8px' }, profiles.map(p => el('button', { type: 'button', 'aria-pressed': p.name === st.who, on: { click: () => wearProfile(p) } }, p.name))) : el('p', { className: 'hint', style: 'margin:0 0 8px' }, untouched() ? 'The figure starts at a standard size. Enter measurements below, then save them as a profile.' : 'Save these measurements to use them again.'),
       el('div', { className: 'row' }, edited && el('button', { type: 'button', className: 'btn main', on: { click: () => putProfile(cur.name) } }, 'Update ' + cur.name), el('button', { type: 'button', className: 'btn', on: { click: profileDialog } }, cur ? 'Save as new' : 'Save profile'), cur && !edited && link('Delete', () => dropProfile(cur)))),
-    field('Figure', chips([['female', 'Woman'], ['male', 'Man']], st.sex, v => { if (untouched()) st.M = { ...BODY[v] }; st.sex = v })), hasFace && st.sex === 'female' && field('Face', chips([['portrait', 'Portrait'], ['plain', 'Plain mannequin']], st.face, v => st.face = v)),
+    field('Figure', chips([['female', 'Woman'], ['male', 'Man']], st.sex, v => { if (untouched()) st.M = { ...BODY[v] }; st.sex = v })), hasFace[st.sex] && field('Face', chips([['portrait', 'Portrait'], ['plain', 'Plain mannequin']], st.face, v => st.face = v)),
     field('Body measurements', el('p', { className: 'hint', style: 'margin:0 0 6px' }, 'Measure the body, not the sweater. Ease is added under Shape.'), el('div', { className: touch ? 'ms list' : 'ms' }, MKEYS.map(mk)), !untouched() && link('Back to the standard size', () => change(() => { st.M = { ...BODY[st.sex] }; st.who = null }))),
     field('Units', chips([[false, 'Inches'], [true, 'Centimeters']], st.metric, v => st.metric = v))].filter(Boolean)) }
 // ---- pattern, charts, yarn pages
@@ -160,7 +160,7 @@ async function start(hot) {
   const flag = new URLSearchParams(location.search); stage = window.__st = Stage($('#stage'), { low: flag.has('low') }); stage.onmove = () => view = ''; addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.matches?.('input,select')) scrollTo(0, 0) }, 60)); // undo any scroll the phone keyboard caused
   if (tab === 'fit') stage.bare(true);
   worker = new Worker('js/simworker.js'); worker.onmessage = onWorker; worker.onerror = () => $('#wait') && ($('#wait').textContent = 'The figure could not be loaded. Reload the page to try again.'); cloud(!local);
-  const [man, b64] = await Promise.all([fetch('figure/figure.json').then(r => r.json()), fetch('figure/figure.b64.txt').then(r => r.text())]); worker.postMessage({ man, b64 }); fetch('figure/portrait.json').then(r => r.ok ? r.json() : null).then(async j => { if (!j) return; await stage.portrait(j); hasFace = true; if (tab === 'fit') panel(); window.__face = 1 }).catch(e => console.warn('portrait', e));
+  const [man, b64] = await Promise.all([fetch('figure/figure.json').then(r => r.json()), fetch('figure/figure.b64.txt').then(r => r.text())]); worker.postMessage({ man, b64 }); for (const [who, file] of (st.sex === 'male' ? ['male', 'female'] : ['female', 'male']).map(w => [w, w === 'male' ? 'portrait-man' : 'portrait'])) fetch(`figure/${file}.json`).then(r => r.ok ? r.json() : null).then(async j => { if (!j) return; await stage.portrait(j, who); hasFace[who] = true; if (tab === 'fit') panel(); window.__face = (window.__face || 0) + 1 }).catch(e => console.warn('portrait', e));
 }
 window.App = { looks: Object.keys(LOOKS), look(n) { change(() => { st.O = clone({ ...O0, ...LOOKS[n][1] }) }) }, get st() { return st }, get plan() { return plan }, set(f) { change(() => f(st)) }, get busy() { return busy }, get settled() { return done.has(meshKey) }, show, sec(s) { sec = s; panel(); look(aim()) } };
 const go = d => start(d).catch(e => { console.error(e); const w = $('#wait'); if (w) w.textContent = 'Something went wrong while loading. Reload the page to try again.' });
