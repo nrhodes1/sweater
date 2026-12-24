@@ -1,6 +1,6 @@
 {
- "name": "Tessa’s sweater studio",
- "short_name": "Sweaters",
+ "name": "Sweater Studio",
+ "short_name": "Sweater Studio",
  "description": "Design a sweater in 3D and get the knitting pattern.",
  "start_url": "./",
  "scope": "./",
