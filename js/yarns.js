@@ -22,7 +22,7 @@
     merinoL: { name: 'Merino lace', w: 'Lace', m: 800, ply: 2, twist: 3, amp: 1, halo: .08, sheen: .9, heather: .1, ball: 50, thin: 1 }
   };
   for (const k in Y) Y[k].id = k;
-  const COLORS = [['Oatmeal', '#d8ccb4'], ['Cream', '#efe7d6'], ['Natural gray', '#a39c92'], ['Charcoal', '#3b3a3c'], ['Bark', '#5b4030'], ['Camel', '#b78a55'], ['Mustard', '#c58d1f'], ['Marigold', '#df8a24'], ['Rust', '#a8482a'], ['Brick', '#8b2f28'], ['Poppy', '#c93a2c'], ['Rose', '#c9808a'], ['Petal', '#e3bdb9'], ['Plum', '#5e2c49'], ['Heather', '#8c7698'], ['Fjord', '#3c5a78'], ['Navy', '#1f2b46'], ['Ice', '#b6cbd4'], ['Teal', '#1f6468'], ['Lichen', '#a3a77a'], ['Moss', '#5f6b35'], ['Pine', '#26463a'], ['Sage', '#8fa08a'], ['Ink', '#17181c']];
+  const COLORS = [['Oatmeal', '#d8ccb4'], ['Cream', '#efe7d6'], ['Natural gray', '#a39c92'], ['Charcoal', '#3b3a3c'], ['Bark', '#5b4030'], ['Camel', '#b78a55'], ['Mustard', '#c58d1f'], ['Marigold', '#df8a24'], ['Rust', '#a8482a'], ['Brick', '#8b2f28'], ['Poppy', '#c93a2c'], ['Cherry', '#b0202b'], ['Rose', '#c9808a'], ['Petal', '#e3bdb9'], ['Plum', '#5e2c49'], ['Heather', '#8c7698'], ['Fjord', '#3c5a78'], ['Navy', '#1f2b46'], ['Ice', '#b6cbd4'], ['Teal', '#1f6468'], ['Lichen', '#a3a77a'], ['Moss', '#5f6b35'], ['Pine', '#26463a'], ['Sage', '#8fa08a'], ['Ink', '#17181c']];
   const T = [[840, 31, 3], [600, 29, 3], [400, 27, 3.25], [330, 24.5, 3.75], [230, 22, 4], [200, 19, 5], [170, 17.5, 5], [130, 15.5, 6], [100, 13, 7], [65, 10, 9], [40, 7.5, 12]];
   const N = [2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 3.75, 4, 4.5, 5, 5.5, 6, 6.5, 7, 8, 9, 10, 12, 15], US = { 2: '0', 2.25: '1', 2.5: '1½', 2.75: '2', 3: '2½', 3.25: '3', 3.5: '4', 3.75: '5', 4: '6', 4.5: '7', 5: '8', 5.5: '9', 6: '10', 6.5: '10½', 7: '10¾', 8: '11', 9: '13', 10: '15', 12: '17', 15: '19' };
   const near = x => N.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
@@ -39,6 +39,7 @@
     lice: { name: 'Lice', rows: ['0000', '0100', '0000', '0001'] },
     peerie: { name: 'Peerie waves', rows: ['1000', '0101', '0010'] },
     zig: { name: 'Zigzag', rows: ['10001000', '01010101', '00100010'] },
+    bold: { name: 'Bold zigzag', rows: ['110000100001', '100001110000', '000011111000', '000111111100', '001111011110', '011110001111', '111100000111', '111000000011'] },
     checks: { name: 'Checks', rows: ['1100', '1100', '0011', '0011'] },
     hounds: { name: 'Houndstooth', rows: ['1000', '1110', '0111', '0100'] },
     hearts: { name: 'Hearts', rows: ['00000000', '01101100', '11111110', '11111110', '01111100', '00111000', '00010000', '00000000'] },
