@@ -12,10 +12,12 @@
   const cut = (p, len) => { let s = 0; const a = [p[0]]; for (let i = 1; i < p.length; i++) { const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (s + d >= len) { const f = (len - s) / d, q = [lerp(p[i - 1][0], p[i][0], f), lerp(p[i - 1][1], p[i][1], f)]; return [a.concat([q]), [q].concat(p.slice(i))] } s += d; a.push(p[i]) } return [a, [p[p.length - 1], p[p.length - 1]]] };
   const bez = (a, b, c, d, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [0, 1].map(k => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]) });
 
+  const NECK = { crew: [0, 7], boat: [9, 3.5], scoop: [5, 12], vee: [.5, 19] }; // each neckline's own width and depth
+  const neckMin = O => ({ w: (/raglan|yoke/.test(O.construction) ? -4 : -2.5) - NECK[O.neck][0], d: Math.min(-1, 4 - NECK[O.neck][1]) }); // slider ends: snug at the base of the neck, whatever the neckline
   function dims(M, O) {
     const d = {}, B = M.bust + O.ease; d.B = B; d.hb = B / 4;
-    const neckBase = { crew: [0, 7], boat: [9, 3.5], scoop: [5, 12], vee: [.5, 19] }[O.neck];
-    d.nw = cl(M.neck * .42 + 2.6 + neckBase[0] + O.neckW, 12, Math.min(34, B / 2 - 14)); d.fD = Math.max(2.5, neckBase[1] + O.neckD); d.bD = 2;
+    const neckBase = NECK[O.neck];
+    d.nw = cl(M.neck * .42 + 2.6 + neckBase[0] + O.neckW, Math.max(10.5, M.neck * .42 - (/raglan|yoke/.test(O.construction) ? 1.4 : 0)), Math.min(34, B / 2 - 14)); d.fD = neckBase[1] + Math.max(neckMin(O).d, O.neckD); d.bD = 2;
     d.yW = Math.max(0, O.length); // waist height above hem
     d.L = M.backLen + O.length + 1; d.cons = O.construction;
     const drop = d.cons === 'drop', rag = d.cons === 'raglan', yoke = d.cons === 'yoke', setin = d.cons === 'setin';
@@ -139,7 +141,7 @@
       const cuts = new Set([inner + 1, inner + 1 + 2 * innerS + 1, inner + 1 + 2 * innerS + 1 + inner + 1, 2 * (inner + 1) + 2 * innerS + 1 + inner + 1, 3 * (inner + 1) + 2 * (2 * innerS + 1)]);
       for (let i = 1; i < seq.length; i++) { if (cuts.has(i)) { welds.push([seq[i - 1], seq[i]]); continue } const a = pos(seq[i - 1]), b = pos(seq[i]); cum.push(cum[cum.length - 1] + Math.hypot(a[0] - b[0], a[1] - b[1])); ring.push(seq[i]) }
       const tot = cum[cum.length - 1], n = ring.length - 1, topW = Math.PI * (d.nw + (O.neck === 'crew' ? 0 : 1)) * .92 - (d.card ? d.bd : 0), P = new Float32Array((n + 1) * (nyoke + 1) * 2);
-      d.yokeBot = tot; d.yokeTop = topW; const drop0 = 2.6 + O.neckD * .5; // short rows raise the back neck
+      d.yokeBot = tot; d.yokeTop = topW; const drop0 = Math.max(1.1, 2.6 + O.neckD * .5); // short rows raise the back neck
       d.yokeRise = drop0; d.yokeW = y => { const t = cl(y / d.ad, 0, 1); return lerp(tot, topW, Math.pow(t, 1.12)) };
       for (let j = 0; j <= nyoke; j++) for (let i = 0; i <= n; i++) { const u = cum[i] / tot, fr = Math.pow(.5 + .5 * Math.cos(2 * Math.PI * u), 1.3), yb = drop0 * fr; P[(j * (n + 1) + i) * 2] = u; P[(j * (n + 1) + i) * 2 + 1] = yb + (d.ad - yb) * j / nyoke }
       yk = reg(add('yoke', 'yoke', n, nyoke, P, { yoke: 1 })); weld(ring, row(yk, 0, 0, n)); if (!d.card) weld(col(yk, 0, 0, nyoke), col(yk, n, 0, nyoke)); neckRing = row(yk, nyoke, 0, n);
@@ -165,5 +167,5 @@
     const collar = reg(add('collar', 'collar', n, nv, CP, { collar: O.collar, H: cH })); weld(neckRing, row(collar, 0, 0, n)); if (closed) weld(col(collar, 0, 0, nv), col(collar, n, 0, nv));
     return { d: Object.fromEntries(Object.entries(d).filter(([, v]) => typeof v !== 'function')), pat, welds, closed };
   }
-  G.Draft = { dims, geometry, resample };
+  G.Draft = { dims, neckMin, geometry, resample };
 })(typeof self !== 'undefined' ? self : globalThis);

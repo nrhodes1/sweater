@@ -81,6 +81,7 @@
     [1, 2, 3, 4].forEach(i => { if (share[i] > 0) amount(O.strands[0].yarn, O.contrast[i - 1], share[i], 'Contrast ' + i) }); if (share[5]) amount(O.strands[0].yarn, O.trim, share[5], 'Ribbing and trim');
 
     const P = { top, d, g, c, yb, cloth, yarn, stitches: R(all), mode, main: T(main), sleeveP: T(sleeveP), panel: panel && T(panel), hemP: T(hemP), cuffP: T(cuffP), neckP: T(neckP), des, mot, stripe, S, Rr, S0, R0, down, warn: [], notes: mode === 'twist' ? ['Knit this the way you always do: yarn wrapped the opposite way, needle into the front of the stitch. Every stitch then crosses itself, as in the pictures. In this pattern k and p mean your own knit and purl. Do not add “through the back loop”, because that would undo the twist.', 'Where other patterns say ssk, this one says k2tog tbl, which leans the same way on your stitches. Swatch in the round first: twisted fabric is firmer and can lean to one side.', ...(top ? ['Increases are the one exception. M1L and M1R use the strand between two stitches, not a stitch you made, so follow their wording in the abbreviations exactly, back loop included.'] : [])] : [] };
+    if (!card && d.neckLen < 44 && (/roll|icord/.test(O.collar) || G.Stitches.P[O.neckRib].cat !== 'Rib')) P.warn.push('This neck is snug and its edge doesn’t stretch much, so it may not go over a head. Choose a ribbed collar, or make the neck wider.');
     write(P, M, O); return P;
   }
 

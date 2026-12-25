@@ -101,13 +101,16 @@
     // seam neighbours give smooth bending across welds
     const cloth = .55 + O.thick * .5;
     let fold = null;
+    // The neck edge is picked up, cast on or bound off to a set length, so it hardly stretches. Holding it there makes a small neck ride up and sit close instead of being dragged out over the shoulders.
+    const kn = pat.findIndex(p => p.collar), edge = Array.from({ length: pat[kn].nu + 1 }, (_, i) => id[off[kn] + i] * 3), edgeL = edge.slice(1).map((_, i) => pat[kn].P[(i + 1) * 2] - pat[kn].P[i * 2]);
+    const holdNeck = () => { const m = edgeL.length; for (let t = 0; t < 40; t++) for (let q = 0; q < m; q++) { const c = t & 1 ? m - 1 - q : q, a = edge[c], b = edge[c + 1], dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], L = Math.sqrt(dx * dx + dy * dy + dz * dz); if (L <= edgeL[c]) continue; const f = (L - edgeL[c]) / L * .5; P[a] += dx * f; P[a + 1] += dy * f; P[a + 2] += dz * f; P[b] -= dx * f; P[b + 1] -= dy * f; P[b + 2] -= dz * f } };
     const loop = function* (steps, ci, cr, act, grav, damp) {
       const m = cr.length / 3, dt = 1 / 60, on = Uint8Array.from({ length: n }, (_, i) => act(i) ? 1 : 0), A = new Int32Array(m), B = new Int32Array(m), R = new Float64Array(cr), W = Uint8Array.from({ length: m }, (_, c) => on[ci[c * 2]] + on[ci[c * 2 + 1]]); for (let c = 0; c < m; c++) { A[c] = ci[c * 2] * 3; B[c] = ci[c * 2 + 1] * 3 }
       for (let s = 0; s < steps; s++) {
         for (let i = 0; i < n; i++) if (on[i]) { const k = i * 3; vel[k + 1] -= grav * dt; for (let c = 0; c < 3; c++) { Q[k + c] = P[k + c]; P[k + c] += vel[k + c] * dt } }
         for (let it = 0; it < 6; it++) {
           for (let c0 = 0; c0 < m; c0++) { const c = (it + s) & 1 ? m - 1 - c0 : c0, ws = W[c]; if (!ws) continue; const a = A[c], b = B[c], dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, r = R[c * 3], f = (L - r) / L * (L > r ? R[c * 3 + 1] : R[c * 3 + 2]) / ws; if (ws === 2 || on[a / 3]) { P[a] += dx * f; P[a + 1] += dy * f; P[a + 2] += dz * f } if (ws === 2 || on[b / 3]) { P[b] -= dx * f; P[b + 1] -= dy * f; P[b + 2] -= dz * f } }
-          if (fold) fold();
+          if (act === main) holdNeck(); if (fold) fold();
           if (it % 2 === 1) for (let i = 0; i < n; i++) if (on[i]) { const k = i * 3, e = sample(F, P[k], P[k + 1], P[k + 2], g); if (e < cloth) { const u = Math.min(1.2, cloth - e); P[k] += g[0] * u; P[k + 1] += g[1] * u; P[k + 2] += g[2] * u; const fr = .35; for (let c = 0; c < 3; c++) P[k + c] -= (P[k + c] - Q[k + c]) * fr * (e < cloth ? .5 : 0) } }
         }
         for (let i = 0; i < n; i++) if (on[i]) { const k = i * 3; for (let c = 0; c < 3; c++) { vel[k + c] = cl((P[k + c] - Q[k + c]) / dt, -80, 80) * damp } }
@@ -136,7 +139,7 @@
       const at = []; for (let i = 0; i < n; i++) if (use[i] && P[i * 3 + 1] > top - pc.H - 14) { const l = Math.hypot(nr[i * 3], nr[i * 3 + 1], nr[i * 3 + 2]) || 1; for (let z = 0; z < 3; z++) nr[i * 3 + z] /= l; at.push(i) } return { at, nr, near: new Int32Array((pc.nv + 1) * wc).fill(-1), tick: 0 } })();
     const rest = () => { const { at, nr, near } = under, fresh = under.tick++ % 48 === 0, gap = .5 + O.thick; for (let j = mid + 1; j <= pc.nv; j++) for (let i = 0; i < wc; i++) { const a = j * wc + i, o = N(a) * 3; if (fresh) { let e = 1e9; for (const m of at) { const x = P[m * 3] - P[o], y = P[m * 3 + 1] - P[o + 1], z = P[m * 3 + 2] - P[o + 2], q = x * x + y * y + z * z; if (q < e) { e = q; near[a] = m } } } const m = near[a] * 3; if (m < 0) continue; const e = gap - ((P[o] - P[m]) * nr[m] + (P[o + 1] - P[m + 1]) * nr[m + 1] + (P[o + 2] - P[m + 2]) * nr[m + 2]); if (e > 0) for (let z = 0; z < 3; z++) P[o + z] += nr[m + z] * Math.min(e, 1.5) } };
     if (folded) { const gap = .55 + O.thick; fold = () => { for (let j = mid + 1; j <= pc.nv; j++) for (let i = 0; i < wc; i++) { const o = N(j * wc + i) * 3, q = N(Math.max(0, Math.round(mid - (j - mid) * mid / (pc.nv - mid))) * wc + i) * 3; const dx = P[q] - cxz[0], dz = P[q + 2] - cxz[1], r = Math.hypot(dx, dz) || 1, ox = P[o] - cxz[0], oz = P[o + 2] - cxz[1], e = r + gap * Math.min(1, (j - mid) * .8) - (ox * dx + oz * dz) / r; if (e > 0) { P[o] += dx / r * e; P[o + 2] += dz / r * e } } rest() } }
-    const colr = i => collarNode[i]; if (C !== 'roll') yield* loop(C === 'cowl' ? 90 : 60, ci, cr, colr, C === 'cowl' ? 160 : 30, .8);
+    const colr = i => collarNode[i]; if (C !== 'roll') yield* loop(C === 'cowl' ? 90 : 60, ci, cr, colr, 30, .8);
     fold = null; yield;
     return finish(P, id, off, pat, n, d, O, F, cloth);
   }
